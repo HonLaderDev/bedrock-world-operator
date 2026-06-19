@@ -1,5 +1,5 @@
 <h1 align="center">Bedrock World Operator</h1>
-<h3 align="center">基于 Go 的 Minecraft Bedrock 存档读写库 fork 魔改版</h3>
+<h3 align="center">Minecraft Bedrock Edition 世界存档操作库</h3>
 
 <p align="center">
   <img src="https://forthebadge.com/images/badges/built-with-love.svg">
@@ -13,90 +13,99 @@
 
 # 目录
 
-- [说明](#说明)
-- [和上游版本的关系](#和上游版本的关系)
-- [当前定位](#当前定位)
-- [主要能力](#主要能力)
+- [项目说明](#项目说明)
+- [Fork 版本改动](#fork-版本改动)
+- [新增功能](#新增功能)
+- [核心能力](#核心能力)
 - [文件系统支持](#文件系统支持)
 - [快速上手](#快速上手)
-- [重要限制](#重要限制)
-- [模块与依赖](#模块与依赖)
+- [限制说明](#限制说明)
+- [模块说明](#模块说明)
 - [许可证](#许可证)
 
-# 说明
+# 项目说明
 
-这是 `bedrock-world-operator` 的 fork 后魔改版本。
+**Bedrock World Operator** 是一个基于 Go 实现的 Minecraft Bedrock Edition 世界存档操作库。
 
-原项目文档主要面向“Go 底层 + Python 动态库调用”的使用方式；当前仓库已经调整为更偏 Go 侧直接使用的存档操作库，因此本文档按当前代码实际能力重新整理。
+本项目基于上游 `TriM-Organization/bedrock-world-operator` fork 后继续维护，并根据当前使用场景进行了定制化改造。原项目主要面向“Go 底层实现 + Python 动态库调用”的形态；本 fork 更偏向在 Go 项目中直接作为库使用。
 
-本库用于读取、创建、修改 Minecraft Bedrock Edition 世界存档中的 LevelDB 数据，重点处理区块、子区块、生物群系、方块实体 NBT 以及若干自定义扩展数据。
+本库主要用于操作 Bedrock 世界目录中的 LevelDB 数据，包括区块、子区块、生物群系、方块实体 NBT 和部分扩展数据。
 
-# 和上游版本的关系
+# Fork 版本改动
 
-本 fork 参考了原版 `TriM-Organization/bedrock-world-operator` 的设计和文档，但当前版本不是原版发布物的等价替代品。
+相对上游版本，本 fork 主要做了以下调整：
 
-主要差异：
+- 保留核心 Go 世界读写能力，并将 Go API 作为主要使用入口。
+- 引入 `github.com/spf13/afero` 文件系统抽象，使世界数据不再只能从操作系统文件目录中读取。
+- 为 LevelDB 增加 `afero.Fs` 适配层，使 `db/` 目录下的 LevelDB 文件也可以走自定义文件系统。
+- 扩展 `level.dat` 读写逻辑，支持从 `afero.Fs` 读取和写入。
+- 增加 `world.OpenWithFileSystem`，允许调用方传入自定义文件系统。
+- 增加 `world.OpenZip`，基于 `afero/zipfs` 只读打开 `.zip` / `.mcworld` 世界。
+- 调整只读世界关闭逻辑，避免只读模式下写回 `level.dat` 和 `levelname.txt`。
+- 保留动态 `BlockRuntimeIDTable` 使用方式，调用方需要显式传入方块运行时 ID 表。
 
-- 当前仓库保留并强化 Go 包使用方式。
-- 当前仓库增加了基于 `github.com/spf13/afero` 的文件系统抽象。
-- 当前仓库增加了 `world.OpenWithFileSystem` 和基于 `afero/zipfs` 的 `world.OpenZip`。
-- 当前仓库使用本地 `../worldswitcher` 替换 `github.com/EmptyDea-Team/worldswitcher`。
-- 当前仓库不承诺原版 Python 包、PyPI 发布流程、动态库加载路径与上游完全一致。
+# 新增功能
 
-如果需要了解原版项目的历史语境，可以参考本机模块缓存中的原版文档：
+## 自定义文件系统打开世界
 
-```text
-/root/go/pkg/mod/github.com/!tri!m-!organization/bedrock-world-operator@v1.6.0/
+```go
+db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
 ```
 
-# 当前定位
+该接口会将以下文件统一映射到传入的 `afero.Fs`：
 
-当前版本的目标是作为 Go 代码中的 Bedrock 世界操作组件使用。
+- `level.dat`
+- `levelname.txt`
+- `db/` 下的 LevelDB 文件
 
-它适合：
+这使得世界可以存放在内存文件系统、路径代理文件系统、嵌入式文件系统包装层或其他实现了 `afero.Fs` 的后端中。
 
-- 从目录形式的 Bedrock 世界中读取和保存区块。
-- 在自定义文件系统中打开世界，例如内存文件系统、嵌入式文件系统代理、受限路径映射等。
-- 只读打开 `.zip` / `.mcworld` 风格的压缩世界内容。
-- 在需要时读写自定义 blob hash、时间戳、delta update 等扩展数据。
+## zip / mcworld 只读打开
 
-它不负责：
+```go
+db, err := world.OpenZip("world.mcworld", nil, table)
+```
 
-- 解密网易存档。
-- 管理玩家数据、生物数据等尚未实现的数据域。
-- 将只读 zipfs 世界直接原地写回 zip。
-- 保证与上游 Python 包 API 完全兼容。
+`OpenZip` 使用 `github.com/spf13/afero/zipfs` 打开压缩包，因此它是只读接口。它适合读取 `.zip` 或 `.mcworld` 中的世界数据，不适合直接保存修改。
 
-# 主要能力
+如果需要修改压缩世界，应先解包到可写文件系统，完成修改后再重新打包。
 
-核心包：
+## afero LevelDB storage
+
+新增 `world/storage` 包，用于把 `afero.Fs` 适配为 `goleveldb` 所需的 `storage.Storage`。
+
+这部分能力是 `OpenWithFileSystem` 的基础。没有该适配层时，即使 `level.dat` 可以通过自定义文件系统访问，LevelDB 仍然只能访问真实文件系统。
+
+# 核心能力
+
+已实现的数据读写能力包括：
+
+- 区块：`LoadChunk` / `SaveChunk`
+- 子区块：`LoadSubChunk` / `SaveSubChunk`
+- 生物群系：`LoadBiomes` / `SaveBiomes`
+- 方块实体 NBT：`LoadNBT` / `SaveNBT`
+- 自定义 delta update
+- 自定义时间戳
+- 自定义子区块 blob hash
+
+主要包说明：
 
 - `block`：方块状态表、运行时 ID 表、方块状态与 runtime ID 转换。
-- `chunk`：区块、子区块、磁盘端编码、网络端编码。
+- `chunk`：区块、子区块、磁盘端编码和网络端编码。
 - `define`：维度、区块坐标、子区块坐标、方块状态等基础定义。
-- `world`：Bedrock LevelDB 世界打开、读取、保存和关闭。
+- `world`：Bedrock 世界打开、读取、保存和关闭。
 - `world/leveldat`：`level.dat` 编解码。
-- `world/storage`：把 `afero.Fs` 适配为 `goleveldb` 的 `storage.Storage`。
-
-已实现的世界数据：
-
-- 区块读写：`LoadChunk` / `SaveChunk`
-- 子区块读写：`LoadSubChunk` / `SaveSubChunk`
-- 生物群系读写：`LoadBiomes` / `SaveBiomes`
-- 方块实体 NBT 读写：`LoadNBT` / `SaveNBT`
-- 自定义 delta update 读写
-- 自定义时间戳读写
-- 自定义子区块 blob hash 读写
+- `world/storage`：`afero.Fs` 到 LevelDB storage 的适配。
 
 # 文件系统支持
 
 ## 普通目录
 
 ```go
-db, err := world.Open("/path/to/world", nil, table)
+db, err := world.Open("path/to/world", nil, table)
 ```
 
-`world.Open` 使用系统文件系统，行为等同于传统目录形式的 Bedrock 世界读写。
+`world.Open` 使用操作系统文件系统，适用于传统目录形式的 Bedrock 世界。
 
 ## afero 文件系统
 
@@ -105,32 +114,19 @@ fs := afero.NewMemMapFs()
 db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
 ```
 
-`OpenWithFileSystem` 会让以下内容都走传入的 `afero.Fs`：
-
-- `level.dat`
-- `levelname.txt`
-- `db/` 下的 LevelDB 文件
-
-LevelDB 通过 `world/storage` 包适配到 `afero.Fs`。
+适用于需要自定义存储后端的场景。
 
 ## zipfs
 
 ```go
-db, err := world.OpenZip("/path/to/world.mcworld", nil, table)
+db, err := world.OpenZip("world.mcworld", nil, table)
 ```
 
-`OpenZip` 使用 `github.com/spf13/afero/zipfs` 打开压缩包，因此它是只读的。
-
-需要注意：
-
-- `afero/zipfs` 不支持写入。
-- `OpenZip` 会使用只读 LevelDB 选项。
-- `CloseWorld` 在只读模式下不会更新 `level.dat` 和 `levelname.txt`。
-- 如果需要修改 zip 世界，应先解包到可写文件系统，修改后再重新打包。
+`OpenZip` 使用 `afero/zipfs`，当前仅支持读取。
 
 # 快速上手
 
-下面示例创建或打开一个世界，在主世界 `(0, 0)` 区块的本地坐标 `(1, 64, 1)` 写入钻石块并保存。
+下面示例打开或创建一个世界，并在主世界 `(0, 0)` 区块的本地坐标 `(1, 64, 1)` 写入钻石块。
 
 ```go
 package main
@@ -149,7 +145,7 @@ func main() {
 	dimension := define.Dimension(define.DimensionIDOverworld)
 	chunkPos := define.ChunkPos{0, 0}
 
-	db, err := world.Open("/path/to/world", nil, table)
+	db, err := world.Open("path/to/world", nil, table)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -175,32 +171,19 @@ func main() {
 }
 ```
 
-使用 `afero`：
+# 限制说明
 
-```go
-fs := afero.NewMemMapFs()
-db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
-```
+- `OpenZip` 是只读接口，不能保存修改回 zip 或 mcworld。
+- `afero/zipfs` 本身不支持写入、删除、重命名和创建目录。
+- `key` 非空时长度必须为 16 字节。
+- 当前不提供网易存档解密能力。
+- 当前未覆盖玩家数据、生物数据等完整 Bedrock 数据域。
+- 修改方块状态资源后需要重新构建或替换嵌入资源。
+- 依赖中的 `worldswitcher` 可根据实际项目环境调整来源。
 
-只读打开 zip / mcworld：
+# 模块说明
 
-```go
-db, err := world.OpenZip("/path/to/world.mcworld", nil, table)
-```
-
-# 重要限制
-
-- `OpenZip` 是只读打开，不支持保存回 zip。
-- `afero/zipfs` 本身不允许 `Create`、`Mkdir`、`OpenFile` 写模式、`Remove`、`Rename`。
-- 如果 `key` 非空，长度必须为 16 字节。
-- 当前 `block_states.nbt` 是嵌入式数据，修改方块状态表需要重新生成或替换相关资源。
-- `chunk.CurrentBlockVersion` 当前表示 `1.21.1.0`。
-- `worldswitcher` 目前通过 `go.mod` 的本地 `replace` 指向 `../worldswitcher`。
-- 未实现的 Bedrock 数据域不会被自动补齐，例如玩家数据、生物数据等。
-
-# 模块与依赖
-
-当前模块：
+当前模块路径：
 
 ```text
 github.com/EmptyDea-Team/bedrock-world-operator
@@ -212,8 +195,6 @@ github.com/EmptyDea-Team/bedrock-world-operator
 - `github.com/sandertv/gophertunnel`
 - `github.com/spf13/afero`
 - `github.com/EmptyDea-Team/worldswitcher`
-
-本地开发时需要确保 `../worldswitcher` 存在，或自行调整 `go.mod` 中的 `replace`。
 
 # 许可证
 
