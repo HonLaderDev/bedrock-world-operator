@@ -2,7 +2,6 @@ package world
 
 import (
 	"encoding/binary"
-	"sort"
 
 	"github.com/EmptyDea-Team/bedrock-world-operator/define"
 	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
@@ -12,9 +11,24 @@ import (
 func (b *BedrockWorld) ChunkPositions() (map[define.Dimension][]define.ChunkPos, error) {
 	seen := make(map[define.Dimension]map[define.ChunkPos]struct{})
 	if err := b.ForEachKey(func(key []byte) error {
-		dm, chunkPos, ok := parseChunkPositionKey(key)
-		if !ok {
+		var dm define.Dimension
+		switch len(key) {
+		case 9:
+			if key[8] != world_define.KeyVersion && key[8] != world_define.KeyVersionOld {
+				return nil
+			}
+			dm = define.Dimension(define.DimensionIDOverworld)
+		case 13:
+			if key[12] != world_define.KeyVersion && key[12] != world_define.KeyVersionOld {
+				return nil
+			}
+			dm = define.Dimension(int32(binary.LittleEndian.Uint32(key[8:12])))
+		default:
 			return nil
+		}
+		chunkPos := define.ChunkPos{
+			int32(binary.LittleEndian.Uint32(key[:4])),
+			int32(binary.LittleEndian.Uint32(key[4:8])),
 		}
 		if _, ok := seen[dm]; !ok {
 			seen[dm] = make(map[define.ChunkPos]struct{})
@@ -31,41 +45,6 @@ func (b *BedrockWorld) ChunkPositions() (map[define.Dimension][]define.ChunkPos,
 		for position := range positions {
 			result[dm] = append(result[dm], position)
 		}
-		sort.Slice(result[dm], func(i, j int) bool {
-			if result[dm][i][0] == result[dm][j][0] {
-				return result[dm][i][1] < result[dm][j][1]
-			}
-			return result[dm][i][0] < result[dm][j][0]
-		})
 	}
 	return result, nil
-}
-
-func parseChunkPositionKey(key []byte) (define.Dimension, define.ChunkPos, bool) {
-	switch len(key) {
-	case 9:
-		if !isChunkVersionKey(key[8]) {
-			return 0, define.ChunkPos{}, false
-		}
-		return define.Dimension(define.DimensionIDOverworld), parseChunkPos(key), true
-	case 13:
-		if !isChunkVersionKey(key[12]) {
-			return 0, define.ChunkPos{}, false
-		}
-		dm := define.Dimension(int32(binary.LittleEndian.Uint32(key[8:12])))
-		return dm, parseChunkPos(key), true
-	default:
-		return 0, define.ChunkPos{}, false
-	}
-}
-
-func parseChunkPos(key []byte) define.ChunkPos {
-	return define.ChunkPos{
-		int32(binary.LittleEndian.Uint32(key[:4])),
-		int32(binary.LittleEndian.Uint32(key[4:8])),
-	}
-}
-
-func isChunkVersionKey(key byte) bool {
-	return key == world_define.KeyVersion || key == world_define.KeyVersionOld
 }
