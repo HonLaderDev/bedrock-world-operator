@@ -11,14 +11,7 @@ import (
 )
 
 const (
-	worldPath = "指令@[-50040,-60,-50041]~[-49966,320,-49966].mcworld"
-
-	minBlockX = -50040
-	minBlockY = -60
-	minBlockZ = -50041
-	maxBlockX = -49966
-	maxBlockY = 320
-	maxBlockZ = -49966
+	worldPath = "VOH3-0主城@[0,0,0]~[170,320,220].mcworld"
 )
 
 func main() {
@@ -48,7 +41,7 @@ func run() error {
 	)
 	for _, chunkPos := range chunkPositions {
 		readStart := time.Now()
-		c, exists, err := db.LoadChunk(dimension, chunkPos)
+		_, exists, err := db.LoadChunk(dimension, chunkPos)
 		elapsed := time.Since(readStart)
 		if err != nil {
 			return fmt.Errorf("load chunk %v: %w", chunkPos, err)
@@ -59,29 +52,11 @@ func run() error {
 		foundChunks++
 		totalRead += elapsed
 
-		chunkX := int(chunkPos[0])
-		chunkZ := int(chunkPos[1])
-		blockX := chunkX * 16
-		blockY := clamp(0, minBlockY, maxBlockY)
-		blockZ := chunkZ * 16
-		localX := uint8(0)
-		localZ := uint8(0)
-		runtimeID := c.Block(localX, int16(blockY), localZ, 0)
-		name, properties, found := table.RuntimeIDToState(runtimeID)
-		if !found {
-			name = "<unknown>"
-		}
-
-		fmt.Printf("chunk read: index=%d/%d chunk=%v elapsed=%s sample_block=(%d,%d,%d) local=(%d,%d,%d) runtime_id=%d state=%s%v\n",
+		fmt.Printf("chunk decoded: index=%d/%d chunk=%v elapsed=%s\n",
 			foundChunks,
 			len(chunkPositions),
 			chunkPos,
 			elapsed,
-			blockX, blockY, blockZ,
-			localX, blockY, localZ,
-			runtimeID,
-			name,
-			properties,
 		)
 	}
 
@@ -101,14 +76,4 @@ func run() error {
 		totalRead/time.Duration(foundChunks),
 	)
 	return nil
-}
-
-func clamp(value, minValue, maxValue int) int {
-	if value < minValue {
-		return minValue
-	}
-	if value > maxValue {
-		return maxValue
-	}
-	return value
 }
