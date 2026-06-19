@@ -1,208 +1,220 @@
 <h1 align="center">Bedrock World Operator</h1>
-<h3 align="center">一个基于 Go 实现并为 Python 提供的网易（国际版）我的世界基岩版存档操作实现</h3>
-<br/>
+<h3 align="center">基于 Go 的 Minecraft Bedrock 存档读写库 fork 魔改版</h3>
+
 <p align="center">
-<img src="https://forthebadge.com/images/badges/built-with-love.svg">
-<p>
+  <img src="https://forthebadge.com/images/badges/built-with-love.svg">
+</p>
 
-
-
-[python]: https://img.shields.io/badge/python-3.11-AB70FF?style=for-the-badge
+[go]: https://img.shields.io/badge/go-1.24-00ADD8?style=for-the-badge
 [license]: https://img.shields.io/badge/LICENSE-MIT-228B22?style=for-the-badge
 
-
-
-[![][python]](https://www.python.org/)<br/>
+[![][go]](https://go.dev/)<br/>
 [![][license]](LICENSE)<br/>
 
-
-
-
-
-
-
 # 目录
-- [目录](#目录)
-- [总述](#总述)
-  - [世界观](#世界观)
-    - [简述](#简述)
-    - [主要目的](#主要目的)
-    - [在国际版上使用](#在国际版上使用)
-    - [实现原理](#实现原理)
-  - [受支持的操作系统及架构](#受支持的操作系统及架构)
-  - [基础概念](#基础概念)
-  - [基础功能](#基础功能)
-  - [额外实现](#额外实现)
-  - [实用功能](#实用功能)
-- [兼容性](#兼容性)
+
+- [说明](#说明)
+- [和上游版本的关系](#和上游版本的关系)
+- [当前定位](#当前定位)
+- [主要能力](#主要能力)
+- [文件系统支持](#文件系统支持)
 - [快速上手](#快速上手)
-- [注意事项](#注意事项)
-- [🐍 Pypi 包](#-pypi-包)
-- [其他](#其他)
+- [重要限制](#重要限制)
+- [模块与依赖](#模块与依赖)
+- [许可证](#许可证)
 
+# 说明
 
+这是 `bedrock-world-operator` 的 fork 后魔改版本。
 
+原项目文档主要面向“Go 底层 + Python 动态库调用”的使用方式；当前仓库已经调整为更偏 Go 侧直接使用的存档操作库，因此本文档按当前代码实际能力重新整理。
 
+本库用于读取、创建、修改 Minecraft Bedrock Edition 世界存档中的 LevelDB 数据，重点处理区块、子区块、生物群系、方块实体 NBT 以及若干自定义扩展数据。
 
-# 总述
-## 世界观
-### 简述
-**Bedrock World Operator** 是一个以 **Go** 语言为底层，以动态库调用的方式，皆在为 **Python** 提供一个效率足够的我的世界基岩版存档操作器。
+# 和上游版本的关系
 
-### 主要目的
-存档操作器的主要目的在于为网易我的世界基岩版（v1.21.1）提供支持（但不包含解密其存档的实现），即，提供了相关的函数可以将子区块解码或编码为网端格式（Network Encoding），以供在网络传输区块上使用。
+本 fork 参考了原版 `TriM-Organization/bedrock-world-operator` 的设计和文档，但当前版本不是原版发布物的等价替代品。
 
-### 在国际版上使用
-您可以前往 [version.go](./block/general/version.go) 并将 `const UseNeteaseBlockStates = true` 改为 `const UseNeteaseBlockStates = false` 以将本操作器作为国际版（v1.21.1）的使用。
+主要差异：
 
-需要注意的是，为了减少内存开销，我们会先使用 [main.go](./block/cmd/main.go) 生成 `block_states.bin`，因此您需要确保您已运行此文件以得到正确的 `block_states.bin`。
+- 当前仓库保留并强化 Go 包使用方式。
+- 当前仓库增加了基于 `github.com/spf13/afero` 的文件系统抽象。
+- 当前仓库增加了 `world.OpenWithFileSystem` 和基于 `afero/zipfs` 的 `world.OpenZip`。
+- 当前仓库使用本地 `../worldswitcher` 替换 `github.com/EmptyDea-Team/worldswitcher`。
+- 当前仓库不承诺原版 Python 包、PyPI 发布流程、动态库加载路径与上游完全一致。
 
-可以通过替换 [standard_block_states.nbt](./block/cmd/standard_block_states.nbt) 为最新版本的我的世界的方块状态表来将本操作器用于最新版我的世界，而非仅仅 **v1.21.1** 版本。关于这个表来自哪里，请参见 [dragonfly](https://github.com/df-mc/dragonfly/blob/master/server/world/block_states.nbt)。
+如果需要了解原版项目的历史语境，可以参考本机模块缓存中的原版文档：
 
-另外，[version.go](./block/general/version.go) 中的 `UseNetworkBlockRuntimeID` 常量控制是否应当使用方块的哈希作为其运行时 ID（Block Runtime ID），而不是在预期的方块调色板中使用其索引。我们将此选项默认设置为开，这意味着我们使用哈希而非预期的调色板索引。<br/>
-关于该字段的更多信息，详见 [packet.StartGame & UseBlockNetworkIDHashes](https://github.com/Sandertv/gophertunnel/blob/master/minecraft/protocol/packet/start_game.go#L250)。
+```text
+/root/go/pkg/mod/github.com/!tri!m-!organization/bedrock-world-operator@v1.6.0/
+```
 
-除此外，[encoding.go](./chunk/encoding.go) 中的 `DecodeBlockState` 函数使用了 [blockswitcher](https://github.com/EmptyDea-Team/worldswitcher)，它用于将旧版的旧方块状态切换到最新版本。默认情况下，[go.mod](go.mod) 通过 `replace` 使用本地 `../worldswitcher` 模块；如果您需要使用其他来源或版本，请自行调整 `replace` 或依赖版本。
+# 当前定位
 
-### 实现原理
-需要指出的是，**Python** 的内存中几乎不会维护存档的任何部分，在大部分情况下，存档中的区块或子区块，甚至是 **Python** 创建的区块或子区块，都由 **Go** 进行管理，而 **Python** 只控制这些内存的回收。
+当前版本的目标是作为 Go 代码中的 Bedrock 世界操作组件使用。
 
-另外，**Go** 部分的大部分代码参阅并修改自[该存储库](https://github.com/df-mc/dragonfly)，您可以通过它进行更深入的研究（如果可能）。
+它适合：
 
+- 从目录形式的 Bedrock 世界中读取和保存区块。
+- 在自定义文件系统中打开世界，例如内存文件系统、嵌入式文件系统代理、受限路径映射等。
+- 只读打开 `.zip` / `.mcworld` 风格的压缩世界内容。
+- 在需要时读写自定义 blob hash、时间戳、delta update 等扩展数据。
 
+它不负责：
 
-## 受支持的操作系统及架构
-由于 **Bedrock World Operator** 是基于 **Go** 提供动态库供 **Python** 调用的实现，所以不可避免的，未被包含在下述列表内的操作系统及架构不受支持。
-当然，我们随时欢迎发起 **Pull Request**。
+- 解密网易存档。
+- 管理玩家数据、生物数据等尚未实现的数据域。
+- 将只读 zipfs 世界直接原地写回 zip。
+- 保证与上游 Python 包 API 完全兼容。
 
-- Windows
-    * x86_64/amd64
-    * x86/i686
-- Darwin (MacOS)
-    * x86_64/amd64
-    * arm64/aarch64
-- Linux
-    * x86_64/amd64
-    * arm64
-    * aarch64 (Termux on Android)
+# 主要能力
 
-您可以通过参阅[此文件](./python/package/internal/load_dynamic_library.py)来了解 **Bedrock World Operator** 加载相应动态库的具体逻辑。
+核心包：
 
+- `block`：方块状态表、运行时 ID 表、方块状态与 runtime ID 转换。
+- `chunk`：区块、子区块、磁盘端编码、网络端编码。
+- `define`：维度、区块坐标、子区块坐标、方块状态等基础定义。
+- `world`：Bedrock LevelDB 世界打开、读取、保存和关闭。
+- `world/leveldat`：`level.dat` 编解码。
+- `world/storage`：把 `afero.Fs` 适配为 `goleveldb` 的 `storage.Storage`。
 
+已实现的世界数据：
 
-## 基础概念
-**Bedrock World Operator** 基于以区块坐标（Chunk Pos）、子区块坐标（Sub Chunk Pos）、区块高度范围（Range）、维度（Dimension）、方块及状态（Block States）的定义，实现了区块（Chunk）、子区块（Sub Chunk）的定义。
+- 区块读写：`LoadChunk` / `SaveChunk`
+- 子区块读写：`LoadSubChunk` / `SaveSubChunk`
+- 生物群系读写：`LoadBiomes` / `SaveBiomes`
+- 方块实体 NBT 读写：`LoadNBT` / `SaveNBT`
+- 自定义 delta update 读写
+- 自定义时间戳读写
+- 自定义子区块 blob hash 读写
 
+# 文件系统支持
 
+## 普通目录
 
-## 基础功能
-在上面定义的基础上，**Bedrock World Operator** 提供一系列基本函数，允许使用者操作区块或子区块中的成分，然后将修改后的数据存入基岩版我的世界存档。
+```go
+db, err := world.Open("/path/to/world", nil, table)
+```
 
-目前已经实现了区块、子区块、生物群落、区块方块实体数据的读写，还没有支持生物数据、玩家数据的读写。目前不考虑将这些未实现的部分纳入未来的更新计划，但欢迎发起 **Pull Request**。
+`world.Open` 使用系统文件系统，行为等同于传统目录形式的 Bedrock 世界读写。
 
+## afero 文件系统
 
+```go
+fs := afero.NewMemMapFs()
+db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
+```
 
-## 额外实现
-除了以上基本的标准基岩版我的世界操作实现外，我们根据我们自己的其他需求提供了其他的一些实现，例如可以保存子区块的 **Blob hash**，或保存区块的最后更新时间。
+`OpenWithFileSystem` 会让以下内容都走传入的 `afero.Fs`：
 
+- `level.dat`
+- `levelname.txt`
+- `db/` 下的 LevelDB 文件
 
+LevelDB 通过 `world/storage` 包适配到 `afero.Fs`。
 
-## 实用功能
-当然，除了提供以上操作实现外，我们还提供了一些实用函数，如下。
-1. 允许将使用者将子区块编码为网端或磁盘端，或把已经编码的二进制解码为子区块。
-2. 可以把方块运行时（Block Runtime ID）转换为方块名及其状态，或者进行其逆过程。
+## zipfs
 
+```go
+db, err := world.OpenZip("/path/to/world.mcworld", nil, table)
+```
 
+`OpenZip` 使用 `github.com/spf13/afero/zipfs` 打开压缩包，因此它是只读的。
 
+需要注意：
 
-
-# 兼容性
-对于曾经的 `0.0.x` 版本是不考虑后向兼容性的，因为那时仍处于早期开发阶段。
-
-不过，任何的 `1.x.x` 版本都将考虑后向兼容性，但不保证 `2.x.x` 版本可以与 `1.x.x` 版本兼容。
-
-
-
-
+- `afero/zipfs` 不支持写入。
+- `OpenZip` 会使用只读 LevelDB 选项。
+- `CloseWorld` 在只读模式下不会更新 `level.dat` 和 `levelname.txt`。
+- 如果需要修改 zip 世界，应先解包到可写文件系统，修改后再重新打包。
 
 # 快速上手
-```python
-from .world.chunk import Chunk, new_chunk
-from .world.sub_chunk import SubChunk, SubChunkWithIndex, new_sub_chunk
-from .world.world import World, new_world
-from .world.level_dat import LevelDat, Abilities
 
-from .world.constant import (
-    EMPTY_COMPOUND,
-    EMPTY_BLOCK_STATES,
-    DIMENSION_ID_OVERWORLD,
-    DIMENSION_ID_NETHER,
-    DIMENSION_ID_END,
-    DIMENSION_OVERWORLD,
-    DIMENSION_NETHER,
-    DIMENSION_END,
-    RANGE_OVERWORLD,
-    RANGE_NETHER,
-    RANGE_END,
-    RANGE_INVALID,
-    AIR_BLOCK_STATES,
-    AIR_BLOCK_RUNTIME_ID,
+下面示例创建或打开一个世界，在主世界 `(0, 0)` 区块的本地坐标 `(1, 64, 1)` 写入钻石块并保存。
+
+```go
+package main
+
+import (
+	"log"
+
+	"github.com/EmptyDea-Team/bedrock-world-operator/block"
+	"github.com/EmptyDea-Team/bedrock-world-operator/chunk"
+	"github.com/EmptyDea-Team/bedrock-world-operator/define"
+	"github.com/EmptyDea-Team/bedrock-world-operator/world"
 )
 
-from .world.define import (
-    ChunkPos,
-    SubChunkPos,
-    Range,
-    Dimension,
-    BlockStates,
-    QuickChunkBlocks,
-    QuickSubChunkBlocks,
-    HashWithPosY,
-)
+func main() {
+	table := block.NewBlockRuntimeIDTable(true)
+	dimension := define.Dimension(define.DimensionIDOverworld)
+	chunkPos := define.ChunkPos{0, 0}
 
-from .world.conversion import (
-    runtime_id_to_state,
-    state_to_runtime_id,
-    sub_chunk_network_payload,
-    from_sub_chunk_network_payload,
-    sub_chunk_disk_payload,
-    from_sub_chunk_disk_payload,
-)
+	db, err := world.Open("/path/to/world", nil, table)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.CloseWorld()
 
-from nbtlib.tag import Compound, String, Byte, Int
+	c, exists, err := db.LoadChunk(dimension, chunkPos)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if !exists {
+		c = chunk.NewChunk(table.AirRuntimeID(), dimension.Range())
+	}
+
+	runtimeID, found := table.StateToRuntimeID("minecraft:diamond_block", map[string]any{})
+	if !found {
+		log.Fatal("cannot resolve minecraft:diamond_block")
+	}
+
+	c.SetBlock(1, 64, 1, 0, runtimeID)
+	if err := db.SaveChunk(dimension, chunkPos, c); err != nil {
+		log.Fatal(err)
+	}
+}
 ```
-我们默认导出了以上类、常量及函数，下面将阐述几个重要的函数。
-- `new_chunk` - 创建一个新的区块
-- `new_sub_chunk` - 创建一个新的子区块
-- `new_world` - 打开或创建一个基岩版存档
 
-在通过上面三个函数得到区块、子区块或存档以后，您可以利用这些类下面实现的各个函数来进行更多操作。
+使用 `afero`：
 
-我们在所有对外公开的函数中都提供了足够详尽的注释，因此您不必担心太多。所以，我们不会再提供额外的文档。
+```go
+fs := afero.NewMemMapFs()
+db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
+```
 
+只读打开 zip / mcworld：
 
+```go
+db, err := world.OpenZip("/path/to/world.mcworld", nil, table)
+```
 
+# 重要限制
 
+- `OpenZip` 是只读打开，不支持保存回 zip。
+- `afero/zipfs` 本身不允许 `Create`、`Mkdir`、`OpenFile` 写模式、`Remove`、`Rename`。
+- 如果 `key` 非空，长度必须为 16 字节。
+- 当前 `block_states.nbt` 是嵌入式数据，修改方块状态表需要重新生成或替换相关资源。
+- `chunk.CurrentBlockVersion` 当前表示 `1.21.1.0`。
+- `worldswitcher` 目前通过 `go.mod` 的本地 `replace` 指向 `../worldswitcher`。
+- 未实现的 Bedrock 数据域不会被自动补齐，例如玩家数据、生物数据等。
 
-# 注意事项
-您不应该调用任何来自 `internal` 包的函数，因为它们都只是纯粹的内部实现。
+# 模块与依赖
 
-如果您希望对此项目进行贡献，那么您可能需要研究这个包，但更多的，请参阅存储库中的 `c_api` 及 `world` 所指示的 **Go** 实现。
+当前模块：
 
+```text
+github.com/EmptyDea-Team/bedrock-world-operator
+```
 
+主要依赖：
 
+- `github.com/df-mc/goleveldb`
+- `github.com/sandertv/gophertunnel`
+- `github.com/spf13/afero`
+- `github.com/EmptyDea-Team/worldswitcher`
 
+本地开发时需要确保 `../worldswitcher` 存在，或自行调整 `go.mod` 中的 `replace`。
 
-# 🐍 Pypi 包
-我们已将此存储库以 **bedrock-world-operator** 的名字上载到 **Pypi** ，您可以通过 `pip install bedrock-world-operator` 快速安装。
+# 许可证
 
-访问 [📦 bedrock-world-operator on Pypi](https://pypi.org/project/bedrock-world-operator) 以了解有关此库的更多信息。
-
-我们配置了自动化 **CD/CI 工作流**，因此如果您是本项目的协作者，您可以通过更改 **version** 文件或通过手动触发的方式启动工作流，它会自动编译本项目并将将其上载到 **Pypi** 中。
-
-
-
-
-
-# 其他
 本项目依照 [MIT LICENSE](./LICENSE) 许可证进行许可和授权。
