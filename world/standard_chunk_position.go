@@ -7,6 +7,27 @@ import (
 	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
 )
 
+// Dimensions returns all dimensions that have chunk version keys.
+func (b *BedrockWorld) Dimensions() (map[define.Dimension]struct{}, error) {
+	result := make(map[define.Dimension]struct{})
+	if err := b.ForEachKey(func(key []byte) error {
+		switch len(key) {
+		case 9:
+			if key[8] == world_define.KeyVersion || key[8] == world_define.KeyVersionOld {
+				result[define.Dimension(define.DimensionIDOverworld)] = struct{}{}
+			}
+		case 13:
+			if key[12] == world_define.KeyVersion || key[12] == world_define.KeyVersionOld {
+				result[define.Dimension(int32(binary.LittleEndian.Uint32(key[8:12])))] = struct{}{}
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 // ChunkPositions returns all chunk positions grouped by dimension.
 func (b *BedrockWorld) ChunkPositions() (map[define.Dimension][]define.ChunkPos, error) {
 	seen := make(map[define.Dimension]map[define.ChunkPos]struct{})

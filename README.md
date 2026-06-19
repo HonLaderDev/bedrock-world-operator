@@ -45,6 +45,7 @@
 - `OpenZip` 会兼容压缩包中缺失显式目录项的情况，例如只有 `db/CURRENT` 而没有 `db/` 目录项的 mcworld。
 - 只读世界关闭时不会写回 `level.dat` 或 `levelname.txt`，避免 zipfs 等只读文件系统报错。
 - 新增 LevelDB key-only 遍历接口 `ForEachKey`，用于只遍历 key，避免读取 value。
+- 新增 `Dimensions`，可从数据库 key 中快速判断世界包含哪些维度。
 - 新增 `ChunkPositions`，可从数据库 key 中收集所有存在的区块坐标，并按维度返回。
 
 # 核心能力
@@ -57,6 +58,7 @@
 - 读取和保存生物群系：`LoadBiomes` / `SaveBiomes`
 - 读取和保存方块实体 NBT：`LoadNBT` / `SaveNBT`
 - 读取和保存 `level.dat`
+- 查询世界中存在的维度：`Dimensions`
 - 查询世界中存在的区块坐标：`ChunkPositions`
 
 当前保留的扩展能力包括：
@@ -121,6 +123,21 @@ defer db.CloseWorld()
 如果需要修改压缩世界，应先解包到可写文件系统，完成保存后再重新打包。
 
 # 遍历区块
+
+## 获取所有维度
+
+```go
+dimensions, err := db.Dimensions()
+if err != nil {
+	log.Fatal(err)
+}
+
+for dimension := range dimensions {
+	fmt.Println(dimension)
+}
+```
+
+`Dimensions` 只遍历 LevelDB key，并且只识别区块版本 key。它不会读取 value，也不会解码区块，适合用最低成本判断一个世界包含哪些维度。
 
 ## 获取所有区块坐标
 
