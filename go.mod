@@ -11,6 +11,11 @@ require (
 )
 
 require (
+	github.com/spf13/afero v1.15.0 // indirect
+	golang.org/x/text v0.28.0 // indirect
+)
+
+require (
 	github.com/go-gl/mathgl v1.2.0 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
