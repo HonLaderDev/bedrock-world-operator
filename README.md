@@ -13,120 +13,151 @@
 
 # 目录
 
-- [项目说明](#项目说明)
-- [Fork 版本改动](#fork-版本改动)
-- [新增功能](#新增功能)
+- [项目定位](#项目定位)
+- [相对上游的主要改动](#相对上游的主要改动)
 - [核心能力](#核心能力)
-- [文件系统支持](#文件系统支持)
-- [快速上手](#快速上手)
-- [限制说明](#限制说明)
+- [打开世界](#打开世界)
+- [遍历区块](#遍历区块)
+- [读写区块](#读写区块)
+- [文件系统与 zip 支持](#文件系统与-zip-支持)
 - [模块说明](#模块说明)
+- [兼容性与限制](#兼容性与限制)
 - [许可证](#许可证)
 
-# 项目说明
+# 项目定位
 
-**Bedrock World Operator** 是一个基于 Go 实现的 Minecraft Bedrock Edition 世界存档操作库。
+**Bedrock World Operator** 是一个基于 Go 的 Minecraft Bedrock Edition 世界存档操作库，用于读取和写入 Bedrock 世界目录中的 `level.dat` 与 LevelDB 数据。
 
-本项目基于上游 `TriM-Organization/bedrock-world-operator` fork 后继续维护，并根据当前使用场景进行了定制化改造。原项目主要面向“Go 底层实现 + Python 动态库调用”的形态；本 fork 更偏向在 Go 项目中直接作为库使用。
+本仓库是基于 `TriM-Organization/bedrock-world-operator` fork 后的定制版本。上游项目主要面向“Go 底层实现 + Python 动态库调用”的使用方式；本 fork 将 Go API 作为主要入口，并围绕自定义文件系统、压缩世界读取和区块遍历做了增强。
 
-本库主要用于操作 Bedrock 世界目录中的 LevelDB 数据，包括区块、子区块、生物群系、方块实体 NBT 和部分扩展数据。
+本项目仍然保留上游的核心世界数据模型，包括区块、子区块、生物群系、方块实体 NBT、方块状态表和 Bedrock 磁盘端编码逻辑。
 
-# Fork 版本改动
+# 相对上游的主要改动
 
-相对上游版本，本 fork 主要做了以下调整：
+本 fork 重点新增和调整了以下能力：
 
-- 保留核心 Go 世界读写能力，并将 Go API 作为主要使用入口。
-- 引入 `github.com/spf13/afero` 文件系统抽象，使世界数据不再只能从操作系统文件目录中读取。
-- 为 LevelDB 增加 `afero.Fs` 适配层，使 `db/` 目录下的 LevelDB 文件也可以走自定义文件系统。
-- 扩展 `level.dat` 读写逻辑，支持从 `afero.Fs` 读取和写入。
-- 增加 `world.OpenWithFileSystem`，允许调用方传入自定义文件系统。
-- 增加 `world.OpenZip`，基于 `afero/zipfs` 只读打开 `.zip` / `.mcworld` 世界。
-- 调整只读世界关闭逻辑，避免只读模式下写回 `level.dat` 和 `levelname.txt`。
-- 保留动态 `BlockRuntimeIDTable` 使用方式，调用方需要显式传入方块运行时 ID 表。
+- 将 Go 库接口作为主要使用方式，保留并整理世界打开、读取、保存和关闭流程。
+- 引入 `github.com/spf13/afero` 作为文件系统抽象，世界数据不再强绑定到操作系统目录。
+- 新增 `world.OpenWithFileSystem`，允许调用方传入任意 `afero.Fs`。
+- 新增 `world/storage`，把 `afero.Fs` 适配为 `goleveldb/storage.Storage`，使 LevelDB 文件也能走自定义文件系统。
+- 扩展 `level.dat` 与 `levelname.txt` 的读写流程，使其与 `afero.Fs` 保持一致。
+- 新增 `world.OpenZip`，基于 `afero/zipfs` 只读打开 `.zip` / `.mcworld` 世界。
+- `OpenZip` 会兼容压缩包中缺失显式目录项的情况，例如只有 `db/CURRENT` 而没有 `db/` 目录项的 mcworld。
+- 只读世界关闭时不会写回 `level.dat` 或 `levelname.txt`，避免 zipfs 等只读文件系统报错。
+- 新增 LevelDB key-only 遍历接口 `ForEachKey`，用于只遍历 key，避免读取 value。
+- 新增 `ChunkPositions`，可从数据库 key 中收集所有存在的区块坐标，并按维度返回。
 
-# 新增功能
+# 核心能力
 
-## 自定义文件系统打开世界
+当前已实现的标准 Bedrock 世界操作包括：
+
+- 读取和保存完整区块：`LoadChunk` / `SaveChunk`
+- 读取和保存区块 payload：`LoadChunkPayloadOnly` / `SaveChunkPayloadOnly`
+- 读取和保存子区块：`LoadSubChunk` / `SaveSubChunk`
+- 读取和保存生物群系：`LoadBiomes` / `SaveBiomes`
+- 读取和保存方块实体 NBT：`LoadNBT` / `SaveNBT`
+- 读取和保存 `level.dat`
+- 查询世界中存在的区块坐标：`ChunkPositions`
+
+当前保留的扩展能力包括：
+
+- delta update
+- 区块时间戳
+- delta update 时间戳
+- 子区块 blob hash
+
+# 打开世界
+
+所有世界打开方式都需要显式传入 `BlockRuntimeIDTable`。通常可以使用：
 
 ```go
-db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
+table := block.NewBlockRuntimeIDTable(true)
 ```
 
-该接口会将以下文件统一映射到传入的 `afero.Fs`：
+## 打开普通目录世界
+
+```go
+db, err := world.Open("path/to/world", nil, table)
+if err != nil {
+	log.Fatal(err)
+}
+defer db.CloseWorld()
+```
+
+`world.Open` 使用操作系统文件系统，适合直接操作已解包的 Bedrock 世界目录。
+
+## 使用 afero 文件系统打开世界
+
+```go
+fs := afero.NewOsFs()
+
+db, err := world.OpenWithFileSystem(fs, "path/to/world", nil, table)
+if err != nil {
+	log.Fatal(err)
+}
+defer db.CloseWorld()
+```
+
+`OpenWithFileSystem` 会通过传入的 `afero.Fs` 访问以下内容：
 
 - `level.dat`
 - `levelname.txt`
 - `db/` 下的 LevelDB 文件
 
-这使得世界可以存放在内存文件系统、路径代理文件系统、嵌入式文件系统包装层或其他实现了 `afero.Fs` 的后端中。
+这适用于内存文件系统、路径包装文件系统、只读文件系统、虚拟文件系统或业务侧自定义存储后端。
 
-## zip / mcworld 只读打开
-
-```go
-db, err := world.OpenZip("world.mcworld", nil, table)
-```
-
-`OpenZip` 使用 `github.com/spf13/afero/zipfs` 打开压缩包，因此它是只读接口。它适合读取 `.zip` 或 `.mcworld` 中的世界数据，不适合直接保存修改。
-
-如果需要修改压缩世界，应先解包到可写文件系统，完成修改后再重新打包。
-
-## afero LevelDB storage
-
-新增 `world/storage` 包，用于把 `afero.Fs` 适配为 `goleveldb` 所需的 `storage.Storage`。
-
-这部分能力是 `OpenWithFileSystem` 的基础。没有该适配层时，即使 `level.dat` 可以通过自定义文件系统访问，LevelDB 仍然只能访问真实文件系统。
-
-# 核心能力
-
-已实现的数据读写能力包括：
-
-- 区块：`LoadChunk` / `SaveChunk`
-- 子区块：`LoadSubChunk` / `SaveSubChunk`
-- 生物群系：`LoadBiomes` / `SaveBiomes`
-- 方块实体 NBT：`LoadNBT` / `SaveNBT`
-- 自定义 delta update
-- 自定义时间戳
-- 自定义子区块 blob hash
-
-主要包说明：
-
-- `block`：方块状态表、运行时 ID 表、方块状态与 runtime ID 转换。
-- `chunk`：区块、子区块、磁盘端编码和网络端编码。
-- `define`：维度、区块坐标、子区块坐标、方块状态等基础定义。
-- `world`：Bedrock 世界打开、读取、保存和关闭。
-- `world/leveldat`：`level.dat` 编解码。
-- `world/storage`：`afero.Fs` 到 LevelDB storage 的适配。
-
-# 文件系统支持
-
-## 普通目录
-
-```go
-db, err := world.Open("path/to/world", nil, table)
-```
-
-`world.Open` 使用操作系统文件系统，适用于传统目录形式的 Bedrock 世界。
-
-## afero 文件系统
-
-```go
-fs := afero.NewMemMapFs()
-db, err := world.OpenWithFileSystem(fs, "/world", nil, table)
-```
-
-适用于需要自定义存储后端的场景。
-
-## zipfs
+## 打开 mcworld / zip 世界
 
 ```go
 db, err := world.OpenZip("world.mcworld", nil, table)
+if err != nil {
+	log.Fatal(err)
+}
+defer db.CloseWorld()
 ```
 
-`OpenZip` 使用 `afero/zipfs`，当前仅支持读取。
+`OpenZip` 基于 `afero/zipfs`，因此只能读取，不能保存修改回 `.mcworld` 或 `.zip`。
 
-# 快速上手
+如果需要修改压缩世界，应先解包到可写文件系统，完成保存后再重新打包。
 
-下面示例打开或创建一个世界，并在主世界 `(0, 0)` 区块的本地坐标 `(1, 64, 1)` 写入钻石块。
+# 遍历区块
+
+## 获取所有区块坐标
+
+```go
+positionsByDimension, err := db.ChunkPositions()
+if err != nil {
+	log.Fatal(err)
+}
+
+overworld := define.Dimension(define.DimensionIDOverworld)
+for _, pos := range positionsByDimension[overworld] {
+	fmt.Println(pos)
+}
+```
+
+`ChunkPositions` 会遍历 LevelDB key 并从版本 key 中提取区块坐标，返回值类型为：
+
+```go
+map[define.Dimension][]define.ChunkPos
+```
+
+返回结果不会排序。如果调用方需要稳定顺序，应在业务层自行排序。
+
+## 只遍历 LevelDB key
+
+```go
+err := db.ForEachKey(func(key []byte) error {
+	// 这里只读取 key，不读取 value。
+	return nil
+})
+```
+
+`ForEachKey` 适合扫描数据库结构、收集区块坐标或做轻量统计。它不会主动读取 value，比遍历 key-value 更适合这类场景。
+
+# 读写区块
+
+下面示例打开一个目录世界，并在主世界 `(0, 0)` 区块的本地坐标 `(1, 64, 1)` 写入钻石块。
 
 ```go
 package main
@@ -171,15 +202,31 @@ func main() {
 }
 ```
 
-# 限制说明
+# 文件系统与 zip 支持
 
-- `OpenZip` 是只读接口，不能保存修改回 zip 或 mcworld。
-- `afero/zipfs` 本身不支持写入、删除、重命名和创建目录。
-- `key` 非空时长度必须为 16 字节。
-- 当前不提供网易存档解密能力。
-- 当前未覆盖玩家数据、生物数据等完整 Bedrock 数据域。
-- 修改方块状态资源后需要重新构建或替换嵌入资源。
-- 依赖中的 `worldswitcher` 可根据实际项目环境调整来源。
+## `world/storage`
+
+`world/storage` 是本 fork 新增的 LevelDB storage 适配层。它把 `afero.Fs` 转换为 `goleveldb` 可使用的 `storage.Storage`，从而让 LevelDB 的 `CURRENT`、`MANIFEST`、`.log`、`.ldb` 等文件全部通过同一个文件系统抽象访问。
+
+这也是 `OpenWithFileSystem` 和 `OpenZip` 能正常工作的基础。
+
+## zipfs 只读行为
+
+`afero/zipfs` 本身是只读文件系统，不支持：
+
+- 创建文件
+- 写入文件
+- 删除文件
+- 重命名文件
+- 创建目录
+
+因此 `OpenZip` 会以只读 LevelDB 选项打开世界。调用方应只使用读取接口，例如 `ChunkPositions`、`LoadChunk`、`LoadSubChunk`、`LoadNBT` 等。
+
+## mcworld 目录项兼容
+
+部分 `.mcworld` 压缩包只包含 `db/CURRENT`、`db/MANIFEST-...`、`db/000001.log` 等文件，但没有显式的 `db/` 目录项。
+
+`OpenZip` 会在内存中补齐这些缺失的目录项，再交给 `afero/zipfs` 使用。这个过程不会修改原始压缩包。
 
 # 模块说明
 
@@ -189,12 +236,32 @@ func main() {
 github.com/EmptyDea-Team/bedrock-world-operator
 ```
 
+主要包：
+
+- `block`：方块状态表、运行时 ID 表、方块状态与 runtime ID 转换。
+- `chunk`：区块、子区块、磁盘端编码和网络端编码。
+- `define`：维度、区块坐标、子区块坐标、方块状态等基础定义。
+- `world`：Bedrock 世界打开、读取、保存和关闭。
+- `world/define`：世界数据库 key 类型等定义。
+- `world/leveldat`：`level.dat` 编解码。
+- `world/storage`：`afero.Fs` 到 LevelDB storage 的适配。
+
 主要依赖：
 
 - `github.com/df-mc/goleveldb`
 - `github.com/sandertv/gophertunnel`
 - `github.com/spf13/afero`
 - `github.com/EmptyDea-Team/worldswitcher`
+
+# 兼容性与限制
+
+- `OpenZip` 只能读取，不能把修改保存回 `.zip` 或 `.mcworld`。
+- 使用只读文件系统时，不应调用保存类接口。
+- `key` 非空时长度必须为 16 字节。
+- 本项目不包含网易存档解密实现。
+- 当前未完整覆盖玩家数据、生物实体数据等所有 Bedrock 数据域。
+- 方块运行时 ID 表需要由调用方显式创建并传入。
+- 如果替换方块状态资源，需要重新构建或更新相关嵌入资源。
 
 # 许可证
 
