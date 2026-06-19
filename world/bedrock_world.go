@@ -18,6 +18,7 @@ type BedrockWorld struct {
 	worldMainDir        string
 	leveldatData        *leveldat.Data
 	blockRuntimeIDTable *block.BlockRuntimeIDTable
+	afterClose          func() error
 }
 
 // Open creates a new provider reading and writing from/to files under the path
@@ -80,5 +81,11 @@ func (db *BedrockWorld) CloseWorld() error {
 	if err := db.UpdateLevelDat(); err != nil {
 		return err
 	}
-	return db.Close()
+	if err := db.Close(); err != nil {
+		return err
+	}
+	if db.afterClose != nil {
+		return db.afterClose()
+	}
+	return nil
 }
