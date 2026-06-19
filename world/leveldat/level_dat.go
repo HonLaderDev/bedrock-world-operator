@@ -10,6 +10,7 @@ import (
 
 	"github.com/mitchellh/mapstructure"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
+	"github.com/spf13/afero"
 )
 
 // LevelDat implements the encoding and decoding of level.dat files. An empty
@@ -28,7 +29,15 @@ type header struct {
 
 // ReadFile reads a level.dat at a path and returns it.
 func ReadFile(name string) (*LevelDat, error) {
-	f, err := os.Open(name)
+	return ReadFileFS(afero.NewOsFs(), name)
+}
+
+// ReadFileFS reads a level.dat at a path on fs and returns it.
+func ReadFileFS(fs afero.Fs, name string) (*LevelDat, error) {
+	if fs == nil {
+		fs = afero.NewOsFs()
+	}
+	f, err := fs.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("level.dat: open file: %w", err)
 	}
@@ -111,7 +120,15 @@ func (ld *LevelDat) Write(w io.Writer) error {
 
 // WriteFile writes ld to a file at name.
 func (ld *LevelDat) WriteFile(name string) error {
-	f, err := os.OpenFile(name, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0644)
+	return ld.WriteFileFS(afero.NewOsFs(), name)
+}
+
+// WriteFileFS writes ld to a file at name on fs.
+func (ld *LevelDat) WriteFileFS(fs afero.Fs, name string) error {
+	if fs == nil {
+		fs = afero.NewOsFs()
+	}
+	f, err := fs.OpenFile(name, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		return fmt.Errorf("level.dat: open file: %w", err)
 	}
