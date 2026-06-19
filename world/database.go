@@ -74,6 +74,30 @@ func (db *database) Delete(key []byte) error {
 	return db.ldb.Delete(key, nil)
 }
 
+// ForEach iterates over all key/value pairs in the database.
+func (db *database) ForEach(fn func(key, value []byte) error) error {
+	iter := db.ldb.NewIterator(nil, nil)
+	defer iter.Release()
+	for iter.Next() {
+		key := append([]byte(nil), iter.Key()...)
+		value := append([]byte(nil), iter.Value()...)
+		if len(db.key) != 0 {
+			value = crypto.
+				FromBytes(value).
+				SetKey(string(db.key)).
+				Aes().
+				ECB().
+				PKCS7Padding().
+				Decrypt().
+				ToBytes()
+		}
+		if err := fn(key, value); err != nil {
+			return err
+		}
+	}
+	return iter.Error()
+}
+
 // Close closes the DB. This will also releases any outstanding snapshot,
 // abort any in-flight compaction and discard open transaction.
 //

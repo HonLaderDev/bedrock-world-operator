@@ -12,6 +12,7 @@ import (
 type LevelDB interface {
 	Close() error
 	Delete(key []byte) error
+	ForEach(fn func(key, value []byte) error) error
 	Get(key []byte) (value []byte, err error)
 	Has(key []byte) (has bool, err error)
 	Put(key []byte, value []byte) error
