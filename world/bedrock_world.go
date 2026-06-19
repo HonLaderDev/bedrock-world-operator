@@ -2,12 +2,12 @@ package world
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/EmptyDea-Team/bedrock-world-operator/block"
 	"github.com/EmptyDea-Team/bedrock-world-operator/world/leveldat"
+	"github.com/spf13/afero"
 )
 
 // BedrockWorld implements a world provider for the Minecraft world format, which
@@ -39,6 +39,12 @@ func Open(dir string, key []byte, table *block.BlockRuntimeIDTable) (*BedrockWor
 	return conf.Open(dir, key, table)
 }
 
+// OpenWithFileSystem creates a provider reading and writing from/to files under
+// the path passed using the given filesystem.
+func OpenWithFileSystem(fs afero.Fs, dir string, key []byte, table *block.BlockRuntimeIDTable) (*BedrockWorld, error) {
+	return Config{FileSystem: fs}.Open(dir, key, table)
+}
+
 // BlockRuntimeIDTable returns its internal block runtime ID table.
 func (db *BedrockWorld) BlockRuntimeIDTable() *block.BlockRuntimeIDTable {
 	return db.blockRuntimeIDTable
@@ -55,10 +61,14 @@ func (db *BedrockWorld) UpdateLevelDat() error {
 	if err := ldat.Marshal(*db.leveldatData); err != nil {
 		return fmt.Errorf("close: %w", err)
 	}
-	if err := ldat.WriteFile(filepath.Join(db.worldMainDir, "level.dat")); err != nil {
+	fs := db.databaseConfig.FileSystem
+	if fs == nil {
+		fs = afero.NewOsFs()
+	}
+	if err := ldat.WriteFileFS(fs, filepath.Join(db.worldMainDir, "level.dat")); err != nil {
 		return fmt.Errorf("close: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(db.worldMainDir, "levelname.txt"), []byte(db.leveldatData.LevelName), 0644); err != nil {
+	if err := afero.WriteFile(fs, filepath.Join(db.worldMainDir, "levelname.txt"), []byte(db.leveldatData.LevelName), 0644); err != nil {
 		return fmt.Errorf("close: write levelname.txt: %w", err)
 	}
 	return nil

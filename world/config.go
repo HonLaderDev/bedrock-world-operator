@@ -8,8 +8,10 @@ import (
 
 	"github.com/EmptyDea-Team/bedrock-world-operator/block"
 	"github.com/EmptyDea-Team/bedrock-world-operator/world/leveldat"
+	world_storage "github.com/EmptyDea-Team/bedrock-world-operator/world/storage"
 	"github.com/df-mc/goleveldb/leveldb"
 	"github.com/df-mc/goleveldb/leveldb/opt"
+	"github.com/spf13/afero"
 )
 
 // Config holds the optional parameters of a DB.
@@ -20,6 +22,9 @@ type Config struct {
 	// LDBOptions holds LevelDB specific default options, such as the block size
 	// or compression used in the database.
 	LDBOptions *opt.Options
+	// FileSystem is the filesystem used for the world directory.
+	// If set to nil, FileSystem is set to afero.NewOsFs().
+	FileSystem afero.Fs
 }
 
 // Open creates a new DB reading and writing from/to files under the path
@@ -47,7 +52,10 @@ func (conf Config) Open(dir string, key []byte, table *block.BlockRuntimeIDTable
 	if conf.LDBOptions.BlockSize == 0 {
 		conf.LDBOptions.BlockSize = 16 * opt.KiB
 	}
-	_ = os.MkdirAll(filepath.Join(dir, "db"), 0777)
+	if conf.FileSystem == nil {
+		conf.FileSystem = afero.NewOsFs()
+	}
+	_ = conf.FileSystem.MkdirAll(filepath.Join(dir, "db"), 0777)
 
 	db := &BedrockWorld{
 		databaseConfig:      conf,
@@ -55,11 +63,11 @@ func (conf Config) Open(dir string, key []byte, table *block.BlockRuntimeIDTable
 		leveldatData:        &leveldat.Data{},
 		blockRuntimeIDTable: table,
 	}
-	if _, err := os.Stat(filepath.Join(dir, "level.dat")); os.IsNotExist(err) {
+	if _, err := conf.FileSystem.Stat(filepath.Join(dir, "level.dat")); os.IsNotExist(err) {
 		// A level.dat was not currently present for the world.
 		db.leveldatData.FillDefault()
 	} else {
-		ldat, err := leveldat.ReadFile(filepath.Join(dir, "level.dat"))
+		ldat, err := leveldat.ReadFileFS(conf.FileSystem, filepath.Join(dir, "level.dat"))
 		if err != nil {
 			return nil, fmt.Errorf("open db: read level.dat: %w", err)
 		}
@@ -75,8 +83,13 @@ func (conf Config) Open(dir string, key []byte, table *block.BlockRuntimeIDTable
 	if len(key) != 0 && len(key) != 16 {
 		return nil, fmt.Errorf("Open: The length of given key must be 16")
 	}
-	ldb, err := leveldb.OpenFile(filepath.Join(dir, "db"), conf.LDBOptions)
+	stor, err := world_storage.Open(conf.FileSystem, filepath.Join(dir, "db"), conf.LDBOptions.GetReadOnly())
 	if err != nil {
+		return nil, fmt.Errorf("open db: storage: %w", err)
+	}
+	ldb, err := leveldb.Open(stor, conf.LDBOptions)
+	if err != nil {
+		_ = stor.Close()
 		return nil, fmt.Errorf("open db: leveldb: %w", err)
 	}
 
