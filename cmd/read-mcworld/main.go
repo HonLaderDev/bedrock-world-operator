@@ -1,16 +1,13 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"log"
-	"sort"
 	"time"
 
 	"github.com/EmptyDea-Team/bedrock-world-operator/block"
 	"github.com/EmptyDea-Team/bedrock-world-operator/define"
 	"github.com/EmptyDea-Team/bedrock-world-operator/world"
-	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
 )
 
 const (
@@ -38,23 +35,17 @@ func run() error {
 	}
 	defer db.CloseWorld()
 
-	chunkPositions, err := collectChunkPositions(db)
+	chunkPositionsByDimension, err := db.ChunkPositions()
 	if err != nil {
 		return fmt.Errorf("collect chunk positions: %w", err)
 	}
-	sort.Slice(chunkPositions, func(i, j int) bool {
-		if chunkPositions[i][0] == chunkPositions[j][0] {
-			return chunkPositions[i][1] < chunkPositions[j][1]
-		}
-		return chunkPositions[i][0] < chunkPositions[j][0]
-	})
-
+	dimension := define.Dimension(define.DimensionIDOverworld)
+	chunkPositions := chunkPositionsByDimension[dimension]
 	totalStart := time.Now()
 	var (
 		foundChunks int
 		totalRead   time.Duration
 	)
-	dimension := define.Dimension(define.DimensionIDOverworld)
 	for _, chunkPos := range chunkPositions {
 		readStart := time.Now()
 		c, exists, err := db.LoadChunk(dimension, chunkPos)
@@ -110,32 +101,6 @@ func run() error {
 		totalRead/time.Duration(foundChunks),
 	)
 	return nil
-}
-
-func collectChunkPositions(db *world.BedrockWorld) ([]define.ChunkPos, error) {
-	seen := make(map[define.ChunkPos]struct{})
-	if err := db.ForEachKey(func(key []byte) error {
-		if len(key) != 9 {
-			return nil
-		}
-		if key[8] != world_define.KeyVersion && key[8] != world_define.KeyVersionOld {
-			return nil
-		}
-		chunkPos := define.ChunkPos{
-			int32(binary.LittleEndian.Uint32(key[:4])),
-			int32(binary.LittleEndian.Uint32(key[4:8])),
-		}
-		seen[chunkPos] = struct{}{}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-
-	chunkPositions := make([]define.ChunkPos, 0, len(seen))
-	for chunkPos := range seen {
-		chunkPositions = append(chunkPositions, chunkPos)
-	}
-	return chunkPositions, nil
 }
 
 func clamp(value, minValue, maxValue int) int {
