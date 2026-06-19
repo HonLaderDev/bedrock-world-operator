@@ -132,12 +132,12 @@ if err != nil {
 	log.Fatal(err)
 }
 
-for dimension := range dimensions {
+for _, dimension := range dimensions {
 	fmt.Println(dimension)
 }
 ```
 
-`Dimensions` 只遍历 LevelDB key，并且只识别区块版本 key。它不会读取 value，也不会解码区块，适合用最低成本判断一个世界包含哪些维度。
+`Dimensions` 只遍历 LevelDB key，并且只识别区块版本 key。它不会读取 value，也不会解码区块，适合用最低成本判断一个世界包含哪些维度。返回结果会按维度 ID 升序排序。
 
 ## 获取所有区块坐标
 

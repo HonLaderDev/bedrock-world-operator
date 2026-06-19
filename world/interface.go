@@ -26,7 +26,7 @@ type StandardBedrockWorld interface {
 	LevelDat() *leveldat.Data
 	UpdateLevelDat() error
 	CloseWorld() error
-	Dimensions() (map[define.Dimension]struct{}, error)
+	Dimensions() ([]define.Dimension, error)
 	ChunkPositions() (map[define.Dimension][]define.ChunkPos, error)
 
 	LoadBiomes(dm define.Dimension, position define.ChunkPos) ([]byte, error)

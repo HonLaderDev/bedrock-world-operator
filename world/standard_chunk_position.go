@@ -2,29 +2,38 @@ package world
 
 import (
 	"encoding/binary"
+	"sort"
 
 	"github.com/EmptyDea-Team/bedrock-world-operator/define"
 	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
 )
 
 // Dimensions returns all dimensions that have chunk version keys.
-func (b *BedrockWorld) Dimensions() (map[define.Dimension]struct{}, error) {
-	result := make(map[define.Dimension]struct{})
+func (b *BedrockWorld) Dimensions() ([]define.Dimension, error) {
+	seen := make(map[define.Dimension]struct{})
 	if err := b.ForEachKey(func(key []byte) error {
 		switch len(key) {
 		case 9:
 			if key[8] == world_define.KeyVersion || key[8] == world_define.KeyVersionOld {
-				result[define.Dimension(define.DimensionIDOverworld)] = struct{}{}
+				seen[define.Dimension(define.DimensionIDOverworld)] = struct{}{}
 			}
 		case 13:
 			if key[12] == world_define.KeyVersion || key[12] == world_define.KeyVersionOld {
-				result[define.Dimension(int32(binary.LittleEndian.Uint32(key[8:12])))] = struct{}{}
+				seen[define.Dimension(int32(binary.LittleEndian.Uint32(key[8:12])))] = struct{}{}
 			}
 		}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
+
+	result := make([]define.Dimension, 0, len(seen))
+	for dm := range seen {
+		result = append(result, dm)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		return result[i] < result[j]
+	})
 	return result, nil
 }
 
