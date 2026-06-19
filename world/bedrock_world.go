@@ -77,6 +77,15 @@ func (db *BedrockWorld) UpdateLevelDat() error {
 
 // CloseWorld closes the provider, saving any file that might need to be saved, such as the level.dat.
 func (db *BedrockWorld) CloseWorld() error {
+	if db.databaseConfig.LDBOptions != nil && db.databaseConfig.LDBOptions.GetReadOnly() {
+		if err := db.Close(); err != nil {
+			return err
+		}
+		if db.afterClose != nil {
+			return db.afterClose()
+		}
+		return nil
+	}
 	db.leveldatData.LastPlayed = time.Now().Unix()
 	if err := db.UpdateLevelDat(); err != nil {
 		return err
