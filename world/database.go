@@ -78,7 +78,7 @@ func (db *database) Delete(key []byte) error {
 func (db *database) ForEach(fn func(key, value []byte) error) error {
 	iter := db.ldb.NewIterator(nil, nil)
 	defer iter.Release()
-	for iter.Next() {
+	for ok := iter.First(); ok; ok = iter.Next() {
 		key := append([]byte(nil), iter.Key()...)
 		value := append([]byte(nil), iter.Value()...)
 		if len(db.key) != 0 {
@@ -102,7 +102,7 @@ func (db *database) ForEach(fn func(key, value []byte) error) error {
 func (db *database) ForEachKey(fn func(key []byte) error) error {
 	iter := db.ldb.NewIterator(nil, nil)
 	defer iter.Release()
-	for iter.Next() {
+	for ok := iter.First(); ok; ok = iter.Next() {
 		key := append([]byte(nil), iter.Key()...)
 		if err := fn(key); err != nil {
 			return err

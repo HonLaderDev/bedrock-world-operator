@@ -114,7 +114,7 @@ func run() error {
 
 func collectChunkPositions(db *world.BedrockWorld) ([]define.ChunkPos, error) {
 	seen := make(map[define.ChunkPos]struct{})
-	if err := db.ForEach(func(key, _ []byte) error {
+	if err := db.ForEachKey(func(key []byte) error {
 		if len(key) != 9 {
 			return nil
 		}
