@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/EmptyDea-Team/bedrock-world-operator/block"
 	"github.com/EmptyDea-Team/bedrock-world-operator/define"
@@ -40,16 +41,25 @@ func run() error {
 	startChunkZ := floorDiv(minBlockZ, 16)
 	endChunkZ := floorDiv(maxBlockZ, 16)
 
+	totalStart := time.Now()
+	var (
+		foundChunks int
+		totalRead   time.Duration
+	)
 	for chunkX := startChunkX; chunkX <= endChunkX; chunkX++ {
 		for chunkZ := startChunkZ; chunkZ <= endChunkZ; chunkZ++ {
 			chunkPos := define.ChunkPos{int32(chunkX), int32(chunkZ)}
+			readStart := time.Now()
 			c, exists, err := db.LoadChunk(dimension, chunkPos)
+			elapsed := time.Since(readStart)
 			if err != nil {
 				return fmt.Errorf("load chunk %v: %w", chunkPos, err)
 			}
 			if !exists {
 				continue
 			}
+			foundChunks++
+			totalRead += elapsed
 
 			blockX := clamp(minBlockX, chunkX*16, chunkX*16+15)
 			blockY := clamp(0, minBlockY, maxBlockY)
@@ -62,27 +72,42 @@ func run() error {
 				name = "<unknown>"
 			}
 
-			fmt.Printf("read ok: world=%q range=(%d,%d,%d)~(%d,%d,%d) chunk=%v sample_block=(%d,%d,%d) local=(%d,%d,%d) runtime_id=%d state=%s%v\n",
-				worldPath,
-				minBlockX, minBlockY, minBlockZ,
-				maxBlockX, maxBlockY, maxBlockZ,
+			fmt.Printf("chunk read: index=%d chunk=%v elapsed=%s sample_block=(%d,%d,%d) local=(%d,%d,%d) runtime_id=%d state=%s%v\n",
+				foundChunks,
 				chunkPos,
+				elapsed,
 				blockX, blockY, blockZ,
 				localX, blockY, localZ,
 				runtimeID,
 				name,
 				properties,
 			)
-			return nil
 		}
 	}
 
-	return fmt.Errorf("no chunk found in block range (%d,%d,%d)~(%d,%d,%d), chunk range (%d,%d)~(%d,%d)",
+	totalElapsed := time.Since(totalStart)
+	if foundChunks == 0 {
+		return fmt.Errorf("no chunk found in block range (%d,%d,%d)~(%d,%d,%d), chunk range (%d,%d)~(%d,%d), elapsed=%s",
+			minBlockX, minBlockY, minBlockZ,
+			maxBlockX, maxBlockY, maxBlockZ,
+			startChunkX, startChunkZ,
+			endChunkX, endChunkZ,
+			totalElapsed,
+		)
+	}
+
+	fmt.Printf("summary: world=%q range=(%d,%d,%d)~(%d,%d,%d) chunk_range=(%d,%d)~(%d,%d) found_chunks=%d total_elapsed=%s total_chunk_read_elapsed=%s average_chunk_read_elapsed=%s\n",
+		worldPath,
 		minBlockX, minBlockY, minBlockZ,
 		maxBlockX, maxBlockY, maxBlockZ,
 		startChunkX, startChunkZ,
 		endChunkX, endChunkZ,
+		foundChunks,
+		totalElapsed,
+		totalRead,
+		totalRead/time.Duration(foundChunks),
 	)
+	return nil
 }
 
 func floorDiv(value, divisor int) int {
