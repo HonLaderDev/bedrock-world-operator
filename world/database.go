@@ -98,6 +98,19 @@ func (db *database) ForEach(fn func(key, value []byte) error) error {
 	return iter.Error()
 }
 
+// ForEachKey iterates over all keys in the database without reading values.
+func (db *database) ForEachKey(fn func(key []byte) error) error {
+	iter := db.ldb.NewIterator(nil, nil)
+	defer iter.Release()
+	for iter.Next() {
+		key := append([]byte(nil), iter.Key()...)
+		if err := fn(key); err != nil {
+			return err
+		}
+	}
+	return iter.Error()
+}
+
 // Close closes the DB. This will also releases any outstanding snapshot,
 // abort any in-flight compaction and discard open transaction.
 //
