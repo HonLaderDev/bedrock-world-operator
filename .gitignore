@@ -1,2 +1,4 @@
+*.zip
+*.mcworld
 .vscode
 __pycache__
