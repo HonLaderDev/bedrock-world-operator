@@ -7,7 +7,7 @@ import (
 	"io"
 	"slices"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 )
 

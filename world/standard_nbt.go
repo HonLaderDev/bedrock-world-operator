@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
-	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
+	world_define "github.com/RedLaderDev/bedrock-world-operator/world/define"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 )
 

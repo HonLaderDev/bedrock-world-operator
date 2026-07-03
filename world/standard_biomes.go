@@ -3,8 +3,8 @@ package world
 import (
 	"fmt"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
-	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
+	world_define "github.com/RedLaderDev/bedrock-world-operator/world/define"
 )
 
 func (b *BedrockWorld) LoadBiomes(dm define.Dimension, position define.ChunkPos) ([]byte, error) {

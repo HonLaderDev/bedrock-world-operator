@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/block"
-	"github.com/EmptyDea-Team/bedrock-world-operator/world/leveldat"
-	world_storage "github.com/EmptyDea-Team/bedrock-world-operator/world/storage"
+	"github.com/RedLaderDev/bedrock-world-operator/block"
+	"github.com/RedLaderDev/bedrock-world-operator/world/leveldat"
+	world_storage "github.com/RedLaderDev/bedrock-world-operator/world/storage"
 	"github.com/df-mc/goleveldb/leveldb"
 	"github.com/df-mc/goleveldb/leveldb/opt"
 	"github.com/spf13/afero"

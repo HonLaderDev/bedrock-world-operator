@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/chunk"
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
-	world_define "github.com/EmptyDea-Team/bedrock-world-operator/world/define"
+	"github.com/RedLaderDev/bedrock-world-operator/chunk"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
+	world_define "github.com/RedLaderDev/bedrock-world-operator/world/define"
 )
 
 // LoadChunkPayloadOnly loads a chunk at the position passed from the leveldb database.

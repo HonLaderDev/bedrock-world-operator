@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/block"
-	"github.com/EmptyDea-Team/bedrock-world-operator/world/leveldat"
+	"github.com/RedLaderDev/bedrock-world-operator/block"
+	"github.com/RedLaderDev/bedrock-world-operator/world/leveldat"
 	"github.com/spf13/afero"
 )
 

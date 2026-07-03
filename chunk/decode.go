@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/block"
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
+	"github.com/RedLaderDev/bedrock-world-operator/block"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
 )
 
 // NetworkDecode decodes the network serialised data passed into a Chunk if successful. If not, the chunk

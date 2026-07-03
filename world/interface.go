@@ -1,10 +1,10 @@
 package world
 
 import (
-	"github.com/EmptyDea-Team/bedrock-world-operator/block"
-	"github.com/EmptyDea-Team/bedrock-world-operator/chunk"
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
-	"github.com/EmptyDea-Team/bedrock-world-operator/world/leveldat"
+	"github.com/RedLaderDev/bedrock-world-operator/block"
+	"github.com/RedLaderDev/bedrock-world-operator/chunk"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
+	"github.com/RedLaderDev/bedrock-world-operator/world/leveldat"
 )
 
 // LevelDB represent to a level database

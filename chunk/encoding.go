@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/EmptyDea-Team/bedrock-world-operator/block"
-	"github.com/EmptyDea-Team/bedrock-world-operator/define"
-	"github.com/EmptyDea-Team/worldswitcher/blockswitcher"
+	"github.com/RedLaderDev/bedrock-world-operator/block"
+	"github.com/RedLaderDev/bedrock-world-operator/define"
+	"github.com/RedLaderDev/worldswitcher/blockswitcher"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
