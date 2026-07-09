@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/RedLaderDev/bedrock-world-operator/block/intintmap"
-	"github.com/RedLaderDev/bedrock-world-operator/define"
+	"github.com/HonLaderDev/bedrock-world-operator/block/intintmap"
+	"github.com/HonLaderDev/bedrock-world-operator/define"
 	"github.com/segmentio/fasthash/fnv1"
 )
 

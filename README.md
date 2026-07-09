@@ -182,10 +182,10 @@ package main
 import (
 	"log"
 
-	"github.com/RedLaderDev/bedrock-world-operator/block"
-	"github.com/RedLaderDev/bedrock-world-operator/chunk"
-	"github.com/RedLaderDev/bedrock-world-operator/define"
-	"github.com/RedLaderDev/bedrock-world-operator/world"
+	"github.com/HonLaderDev/bedrock-world-operator/block"
+	"github.com/HonLaderDev/bedrock-world-operator/chunk"
+	"github.com/HonLaderDev/bedrock-world-operator/define"
+	"github.com/HonLaderDev/bedrock-world-operator/world"
 )
 
 func main() {
@@ -250,7 +250,7 @@ func main() {
 当前模块路径：
 
 ```text
-github.com/RedLaderDev/bedrock-world-operator
+github.com/HonLaderDev/bedrock-world-operator
 ```
 
 主要包：
@@ -268,7 +268,7 @@ github.com/RedLaderDev/bedrock-world-operator
 - `github.com/df-mc/goleveldb`
 - `github.com/sandertv/gophertunnel`
 - `github.com/spf13/afero`
-- `github.com/RedLaderDev/worldswitcher`
+- `github.com/HonLaderDev/worldswitcher`
 
 # 兼容性与限制
 

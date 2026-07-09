@@ -1,9 +1,9 @@
-module github.com/RedLaderDev/bedrock-world-operator
+module github.com/HonLaderDev/bedrock-world-operator
 
 go 1.24
 
 require (
-	github.com/RedLaderDev/worldswitcher v0.0.0
+	github.com/HonLaderDev/worldswitcher v0.0.0
 	github.com/deatil/go-cryptobin v1.1.1005
 	github.com/df-mc/goleveldb v1.1.9
 	github.com/mitchellh/mapstructure v1.5.0
@@ -26,4 +26,4 @@ require (
 	golang.org/x/sys v0.33.0 // indirect
 )
 
-replace github.com/RedLaderDev/worldswitcher => ../worldswitcher
+replace github.com/HonLaderDev/worldswitcher => ../worldswitcher
