@@ -15,7 +15,7 @@ var (
 	//go:embed block_states.nbt
 	blockStatesBytes   []byte
 	blockStates        []define.BlockState
-	netEaseBlockStates []define.NetEaseBlock
+	neteaseBlockStates []define.NeteaseBlock
 )
 
 // BlockEntry holds a block with its runtime id.
@@ -32,7 +32,7 @@ type StateEnum struct {
 
 func init() {
 	type nemc struct {
-		Blocks []define.NetEaseBlock `nbt:"blocks"`
+		Blocks []define.NeteaseBlock `nbt:"blocks"`
 	}
 
 	var neteaseBlocks nemc
@@ -53,8 +53,8 @@ func init() {
 
 	// Register all block states present in the block_states.nbt file. These are all possible options registered
 	// blocks may encode to.
-	netEaseBlockStates = neteaseBlocks.Blocks
-	for _, value := range netEaseBlockStates {
+	neteaseBlockStates = neteaseBlocks.Blocks
+	for _, value := range neteaseBlockStates {
 		blockStates = append(blockStates, define.BlockState{
 			Name:       value.Name,
 			Properties: value.States,
@@ -70,7 +70,7 @@ func BlockStates() []define.BlockState {
 	return slices.Clone(blockStates)
 }
 
-// NetEaseBlockStates returns all NetEase block states loaded from block_states.nbt.
-func NetEaseBlockStates() []define.NetEaseBlock {
-	return slices.Clone(netEaseBlockStates)
+// NeteaseBlockStates returns all Netease block states loaded from block_states.nbt.
+func NeteaseBlockStates() []define.NeteaseBlock {
+	return slices.Clone(neteaseBlockStates)
 }

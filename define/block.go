@@ -7,8 +7,8 @@ type BlockState struct {
 	Version    int32          `nbt:"version"`
 }
 
-// NetEaseBlock is the represents of a block in NetEase
-type NetEaseBlock struct {
+// NeteaseBlock is the represents of a block in Netease
+type NeteaseBlock struct {
 	Name           string         `nbt:"name"`
 	NameHash       int64          `nbt:"name_hash"`
 	BlockRuntimeID int32          `nbt:"network_id"`
