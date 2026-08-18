@@ -14,6 +14,7 @@ import (
 // is based on a leveldb database.
 type BedrockWorld struct {
 	LevelDB
+	database            *database
 	databaseConfig      Config
 	worldMainDir        string
 	leveldatData        *leveldat.Data

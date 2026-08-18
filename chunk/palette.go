@@ -28,6 +28,11 @@ func (palette *Palette) Len() int {
 	return len(palette.values)
 }
 
+// Values returns all runtime IDs in the Palette.
+func (palette *Palette) Values() []uint32 {
+	return palette.values
+}
+
 // Add adds a values to the Palette. It does not first check if the value was already set in the Palette.
 // The index at which the value was added is returned. Another bool is returned indicating if the Palette
 // was resized as a result of adding the value.
@@ -101,8 +106,8 @@ func (p paletteSize) padded() bool {
 	return p == 3 || p == 5 || p == 6
 }
 
-// paletteSizeFor finds a suitable paletteSize for the amount of values passed n.
-func paletteSizeFor(n int) paletteSize {
+// PaletteSizeFor finds a suitable paletteSize for the amount of values passed n.
+func PaletteSizeFor(n int) paletteSize {
 	for _, size := range sizes {
 		if n <= (1 << size) {
 			return size

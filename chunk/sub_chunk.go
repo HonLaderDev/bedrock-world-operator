@@ -49,6 +49,14 @@ func (sub *SubChunk) Layer(layer uint8) *PalettedStorage {
 	return sub.storages[layer]
 }
 
+// SetLayerStorage 直接设置指定层的位压缩存储。
+func (sub *SubChunk) SetLayerStorage(layer uint8, storage *PalettedStorage) {
+	for uint8(len(sub.storages)) <= layer {
+		sub.storages = append(sub.storages, nil)
+	}
+	sub.storages[layer] = storage
+}
+
 // Layers returns all layers in the sub chunk. This method may also return an empty slice.
 func (sub *SubChunk) Layers() []*PalettedStorage {
 	return sub.storages
@@ -61,6 +69,15 @@ func (sub *SubChunk) Block(x, y, z byte, layer uint8) uint32 {
 		return sub.air
 	}
 	return sub.storages[layer].At(x, y, z)
+}
+
+// PaletteIndex returns the palette index at the given X, Y and Z in a layer.
+// If the layer does not exist, it returns 0.
+func (sub *SubChunk) PaletteIndex(x, y, z byte, layer uint8) uint16 {
+	if uint8(len(sub.storages)) <= layer {
+		return 0
+	}
+	return sub.storages[layer].PaletteIndex(x, y, z)
 }
 
 // Blocks returns all blocks (block runtime ids) whose in layer.

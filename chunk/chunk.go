@@ -89,6 +89,16 @@ func (chunk *Chunk) Block(x uint8, y int16, z uint8, layer uint8) uint32 {
 	return sub.storages[layer].At(x, uint8(y), z)
 }
 
+// PaletteIndex returns the palette index at the given X, Y and Z in a layer.
+// If the sub chunk or layer does not exist, it returns 0.
+func (chunk *Chunk) PaletteIndex(x uint8, y int16, z uint8, layer uint8) uint16 {
+	sub := chunk.SubChunk(y)
+	if sub == nil {
+		return 0
+	}
+	return sub.PaletteIndex(x, uint8(y), z, layer)
+}
+
 // Blocks returns all blocks (block runtime ids) whose in the target layer of this chunk.
 // The length of returned slice is the sub chunk counts of this chunk.
 // For example, for a completely overworld chunk, the length is 24.

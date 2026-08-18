@@ -2,6 +2,7 @@ package chunk
 
 import (
 	"bytes"
+	"fmt"
 	"unsafe"
 )
 
@@ -39,11 +40,11 @@ type PalettedStorage struct {
 	indices []uint32
 }
 
-// newPalettedStorage creates a new block storage using the uint32 slice as the indices and the palette passed.
+// NewPalettedStorage creates a new block storage using the uint32 slice as the indices and the palette passed.
 // The bits per block are calculated using the length of the uint32 slice.
-func newPalettedStorage(indices []uint32, palette *Palette) *PalettedStorage {
+func NewPalettedStorage(indices []uint32, palette *Palette) *PalettedStorage {
 	var (
-		bitsPerIndex       = uint16(len(indices) / uint32BitSize / uint32ByteSize)
+		bitsPerIndex       = uint16(palette.size)
 		indexMask          = (uint32(1) << bitsPerIndex) - 1
 		indicesStart       = (unsafe.Pointer)(unsafe.SliceData(indices))
 		filledBitsPerIndex uint16
@@ -54,9 +55,72 @@ func newPalettedStorage(indices []uint32, palette *Palette) *PalettedStorage {
 	return &PalettedStorage{filledBitsPerIndex: filledBitsPerIndex, indexMask: indexMask, indicesStart: indicesStart, bitsPerIndex: bitsPerIndex, indices: indices, palette: palette}
 }
 
+// NewPalettedStorageFromPaletteIndexes 根据调色板和线性调色板索引创建存储。
+// indexes 使用本包的 x-z-y 线性布局，长度必须为 4096。
+func NewPalettedStorageFromPaletteIndexes(paletteValues []uint32, indexes []uint64) (*PalettedStorage, error) {
+	if len(indexes) != 4096 {
+		return nil, fmt.Errorf("chunk: palette indexes length = %d, want 4096", len(indexes))
+	}
+	if len(paletteValues) == 0 {
+		return nil, fmt.Errorf("chunk: palette must not be empty")
+	}
+	size := PaletteSizeFor(len(paletteValues))
+	mask := uint64(1<<size) - 1
+	if size == 0 {
+		mask = 0
+	}
+	for i, index := range indexes {
+		if index > mask || index >= uint64(len(paletteValues)) {
+			return nil, fmt.Errorf("chunk: palette index %d at offset %d is out of range", index, i)
+		}
+	}
+	words := make([]uint32, size.uint32s())
+	if size != 0 {
+		perWord := 32 / int(size)
+		for i, index := range indexes {
+			word := i / perWord
+			shift := uint((i % perWord) * int(size))
+			words[word] |= uint32(index) << shift
+		}
+	}
+	return NewPalettedStorage(words, NewPalette(size, append([]uint32(nil), paletteValues...))), nil
+}
+
+// NewPalettedStorageFromWords 根据调色板和小端序位压缩 word 创建存储。
+func NewPalettedStorageFromWords(paletteValues []uint32, words []uint32) (*PalettedStorage, error) {
+	if len(paletteValues) == 0 {
+		return nil, fmt.Errorf("chunk: palette must not be empty")
+	}
+	size := PaletteSizeFor(len(paletteValues))
+	if len(words) != size.uint32s() {
+		return nil, fmt.Errorf("chunk: word count = %d, want %d", len(words), size.uint32s())
+	}
+	return NewPalettedStorage(append([]uint32(nil), words...), NewPalette(size, append([]uint32(nil), paletteValues...))), nil
+}
+
+// BitsPerIndex 返回每个调色板索引占用的位数。
+func (storage *PalettedStorage) BitsPerIndex() uint8 {
+	return uint8(storage.bitsPerIndex)
+}
+
+// Words 返回位压缩 word 的副本。
+func (storage *PalettedStorage) Words() []uint32 {
+	return append([]uint32(nil), storage.indices...)
+}
+
+// PaletteIndexBits 返回指定调色板所需的索引位数。
+func PaletteIndexBits(paletteLen int) uint8 {
+	return uint8(PaletteSizeFor(paletteLen))
+}
+
+// PaletteIndexWordCount 返回指定调色板所需的 uint32 word 数量。
+func PaletteIndexWordCount(paletteLen int) int {
+	return PaletteSizeFor(paletteLen).uint32s()
+}
+
 // emptyStorage creates a PalettedStorage filled completely with a value v.
 func emptyStorage(v uint32) *PalettedStorage {
-	return newPalettedStorage([]uint32{}, NewPalette(0, []uint32{v}))
+	return NewPalettedStorage([]uint32{}, NewPalette(0, []uint32{v}))
 }
 
 // Palette returns the Palette of the PalettedStorage.
@@ -67,6 +131,36 @@ func (storage *PalettedStorage) Palette() *Palette {
 // At returns the value of the PalettedStorage at a given x, y and z.
 func (storage *PalettedStorage) At(x, y, z byte) uint32 {
 	return storage.palette.Value(storage.paletteIndex(x&15, y&15, z&15))
+}
+
+// PaletteIndex returns the palette index at a given x, y and z.
+func (storage *PalettedStorage) PaletteIndex(x, y, z byte) uint16 {
+	return storage.paletteIndex(x&15, y&15, z&15)
+}
+
+// PaletteIndexes returns all palette indexes in the storage's x-z-y layout.
+func (storage *PalettedStorage) PaletteIndexes() []uint64 {
+	indexes := make([]uint64, 4096)
+	if storage.bitsPerIndex == 0 || len(storage.indices) == 0 {
+		return indexes
+	}
+
+	bits := uint(storage.bitsPerIndex)
+	entriesPerWord := int(storage.filledBitsPerIndex / storage.bitsPerIndex)
+	index := 0
+	for wordIndex := 0; index < len(indexes); wordIndex++ {
+		word := uint64(*(*uint32)(unsafe.Pointer(uintptr(storage.indicesStart) + uintptr(wordIndex*uint32ByteSize))))
+		count := entriesPerWord
+		if remaining := len(indexes) - index; count > remaining {
+			count = remaining
+		}
+		for i := 0; i < count; i++ {
+			indexes[index+i] = word & uint64(storage.indexMask)
+			word >>= bits
+		}
+		index += count
+	}
+	return indexes
 }
 
 // Set sets a value at a specific x, y and z. The Palette and PalettedStorage are expanded
@@ -148,7 +242,7 @@ func (storage *PalettedStorage) resize(newPaletteSize paletteSize) {
 	}
 	// Construct a new storage and set all values in there manually. We can't easily do this in a better
 	// way, because all values will be at a different index with a different length.
-	newStorage := newPalettedStorage(make([]uint32, newPaletteSize.uint32s()), storage.palette)
+	newStorage := NewPalettedStorage(make([]uint32, newPaletteSize.uint32s()), storage.palette)
 	for x := byte(0); x < 16; x++ {
 		for y := byte(0); y < 16; y++ {
 			for z := byte(0); z < 16; z++ {
@@ -183,8 +277,8 @@ func (storage *PalettedStorage) compact() {
 	}
 	// Construct a new storage and set all values in there manually. We can't easily do this in a better
 	// way, because all values will be at a different index with a different length.
-	size := paletteSizeFor(len(newRuntimeIDs))
-	newStorage := newPalettedStorage(make([]uint32, size.uint32s()), NewPalette(size, newRuntimeIDs))
+	size := PaletteSizeFor(len(newRuntimeIDs))
+	newStorage := NewPalettedStorage(make([]uint32, size.uint32s()), NewPalette(size, newRuntimeIDs))
 
 	for x := byte(0); x < 16; x++ {
 		for y := byte(0); y < 16; y++ {

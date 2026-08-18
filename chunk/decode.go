@@ -177,5 +177,5 @@ func DecodePalettedStorage(buf *bytes.Buffer, e Encoding, pe PaletteEncoding, t 
 		uint32s[i] = uint32(data[i*4]) | uint32(data[i*4+1])<<8 | uint32(data[i*4+2])<<16 | uint32(data[i*4+3])<<24
 	}
 	p, err := e.decodePalette(buf, paletteSize(blockSize), pe, t)
-	return newPalettedStorage(uint32s, p), err
+	return NewPalettedStorage(uint32s, p), err
 }

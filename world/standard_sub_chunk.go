@@ -7,6 +7,7 @@ import (
 	"github.com/HonLaderDev/bedrock-world-operator/chunk"
 	"github.com/HonLaderDev/bedrock-world-operator/define"
 	world_define "github.com/HonLaderDev/bedrock-world-operator/world/define"
+	"github.com/df-mc/goleveldb/leveldb"
 )
 
 // LoadSubChunk loads a sub chunk at the position from the leveldb database.
@@ -57,18 +58,22 @@ func (b *BedrockWorld) SaveSubChunk(dm define.Dimension, position define.SubChun
 		return b.Delete(subChunkKey)
 	}
 
-	finalisation := make([]byte, 4)
-	binary.LittleEndian.PutUint32(finalisation, world_define.FinalisationGenerated)
-	_ = b.Put(
-		world_define.Sum(dm, chunkPos, world_define.KeyVersion),
-		[]byte{world_define.ChunkVersion},
-	)
-	_ = b.Put(
-		world_define.Sum(dm, chunkPos, world_define.KeyFinalisation),
-		finalisation,
-	)
-
 	fixedYPos := (position[1]<<4 - int32(dm.Range()[0])) >> 4
 	subChunkData := chunk.EncodeSubChunk(c, dm.Range(), int(fixedYPos), chunk.DiskEncoding, b.blockRuntimeIDTable)
-	return b.Put(subChunkKey, subChunkData)
+	return b.database.enqueueBatch(1, func(batch *leveldb.Batch) int {
+		bytesUsed := 0
+		var finalisation [4]byte
+		binary.LittleEndian.PutUint32(finalisation[:], world_define.FinalisationGenerated)
+		bytesUsed += b.database.batchPut(
+			batch,
+			world_define.Sum(dm, chunkPos, world_define.KeyVersion),
+			[]byte{world_define.ChunkVersion},
+		)
+		bytesUsed += b.database.batchPut(
+			batch,
+			world_define.Sum(dm, chunkPos, world_define.KeyFinalisation),
+			finalisation[:],
+		)
+		return bytesUsed + b.database.batchPut(batch, subChunkKey, subChunkData)
+	})
 }

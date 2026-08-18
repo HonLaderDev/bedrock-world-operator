@@ -7,6 +7,7 @@ import (
 	"github.com/HonLaderDev/bedrock-world-operator/chunk"
 	"github.com/HonLaderDev/bedrock-world-operator/define"
 	world_define "github.com/HonLaderDev/bedrock-world-operator/world/define"
+	"github.com/df-mc/goleveldb/leveldb"
 )
 
 // LoadChunkPayloadOnly loads a chunk at the position passed from the leveldb database.
@@ -75,37 +76,9 @@ func (b *BedrockWorld) LoadChunk(dm define.Dimension, position define.ChunkPos) 
 // SaveChunkPayloadOnly saves a serialized chunk at the position passed to the leveldb database.
 // Its version is written as the version in the chunkVersion constant.
 func (b *BedrockWorld) SaveChunkPayloadOnly(dm define.Dimension, position define.ChunkPos, subchunksBytes [][]byte) error {
-	_ = b.Put(
-		world_define.Sum(dm, position, world_define.KeyVersion),
-		[]byte{world_define.ChunkVersion},
-	)
-
-	finalisation := make([]byte, 4)
-	binary.LittleEndian.PutUint32(finalisation, world_define.FinalisationGenerated)
-	_ = b.Put(
-		world_define.Sum(dm, position, world_define.KeyFinalisation),
-		finalisation,
-	)
-
-	for i, sub := range subchunksBytes {
-		if len(sub) == 0 {
-			_ = b.Delete(
-				world_define.Sum(
-					dm, position,
-					world_define.KeySubChunkData, byte(i+(dm.Range()[0]>>4)),
-				),
-			)
-			continue
-		}
-		_ = b.Put(
-			world_define.Sum(
-				dm, position,
-				world_define.KeySubChunkData, byte(i+(dm.Range()[0]>>4)),
-			),
-			sub,
-		)
-	}
-	return nil
+	return b.database.enqueueBatch(1, func(batch *leveldb.Batch) int {
+		return b.appendChunkPayload(batch, dm, position, subchunksBytes)
+	})
 }
 
 // SaveChunk saves a chunk at the position passed to the leveldb database. Its version is written as the
@@ -116,15 +89,48 @@ func (b *BedrockWorld) SaveChunk(dm define.Dimension, position define.ChunkPos, 
 	}
 	serialisedData := chunk.Encode(c, chunk.DiskEncoding, b.blockRuntimeIDTable)
 
-	err := b.SaveBiomes(dm, position, serialisedData.Biomes)
-	if err != nil {
-		return fmt.Errorf("SaveChunk: %v", err)
+	biomesKey := world_define.Sum(dm, position, world_define.Key3DData)
+	if err := b.database.enqueueBatch(1, func(batch *leveldb.Batch) int {
+		bytes := 0
+		if len(serialisedData.Biomes) == 0 {
+			bytes += b.database.batchDelete(batch, biomesKey)
+		} else {
+			biomes := append(make([]byte, 512), serialisedData.Biomes...)
+			bytes += b.database.batchPut(batch, biomesKey, biomes)
+		}
+		return bytes + b.appendChunkPayload(batch, dm, position, serialisedData.SubChunks)
+	}); err != nil {
+		return fmt.Errorf("SaveChunk: %w", err)
 	}
-
-	err = b.SaveChunkPayloadOnly(dm, position, serialisedData.SubChunks)
-	if err != nil {
-		return fmt.Errorf("SaveChunk: %v", err)
-	}
-
 	return nil
+}
+
+func (b *BedrockWorld) appendChunkPayload(batch *leveldb.Batch, dm define.Dimension, position define.ChunkPos, subchunksBytes [][]byte) int {
+	bytes := 0
+	bytes += b.database.batchPut(
+		batch,
+		world_define.Sum(dm, position, world_define.KeyVersion),
+		[]byte{world_define.ChunkVersion},
+	)
+
+	var finalisation [4]byte
+	binary.LittleEndian.PutUint32(finalisation[:], world_define.FinalisationGenerated)
+	bytes += b.database.batchPut(
+		batch,
+		world_define.Sum(dm, position, world_define.KeyFinalisation),
+		finalisation[:],
+	)
+
+	for i, sub := range subchunksBytes {
+		key := world_define.Sum(
+			dm, position,
+			world_define.KeySubChunkData, byte(i+(dm.Range()[0]>>4)),
+		)
+		if len(sub) == 0 {
+			bytes += b.database.batchDelete(batch, key)
+			continue
+		}
+		bytes += b.database.batchPut(batch, key, sub)
+	}
+	return bytes
 }

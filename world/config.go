@@ -25,6 +25,12 @@ type Config struct {
 	// FileSystem is the filesystem used for the world directory.
 	// If set to nil, FileSystem is set to afero.NewOsFs().
 	FileSystem afero.Fs
+	// BatchChunkLimit 是自动合并写入的最大区块数量。
+	// 设置为 0 时使用默认值 64。
+	BatchChunkLimit int
+	// BatchBytesLimit 是自动合并写入的近似最大字节数。
+	// 设置为 0 时使用默认值 16 MiB。
+	BatchBytesLimit int
 }
 
 // Open creates a new DB reading and writing from/to files under the path
@@ -42,6 +48,15 @@ type Config struct {
 //
 // Note that the length of given key must be 16, otherwise return an error.
 func (conf Config) Open(dir string, key []byte, table *block.BlockRuntimeIDTable) (*BedrockWorld, error) {
+	if conf.BatchChunkLimit == 0 {
+		conf.BatchChunkLimit = defaultBatchChunkLimit
+	}
+	if conf.BatchBytesLimit == 0 {
+		conf.BatchBytesLimit = defaultBatchBytesLimit
+	}
+	if conf.BatchChunkLimit < 0 || conf.BatchBytesLimit < 0 {
+		return nil, fmt.Errorf("Open: batch limits cannot be negative")
+	}
 	if conf.Log == nil {
 		conf.Log = slog.Default()
 	}
@@ -51,6 +66,12 @@ func (conf Config) Open(dir string, key []byte, table *block.BlockRuntimeIDTable
 	}
 	if conf.LDBOptions.BlockSize == 0 {
 		conf.LDBOptions.BlockSize = 16 * opt.KiB
+	}
+	if conf.LDBOptions.WriteBuffer == 0 {
+		conf.LDBOptions.WriteBuffer = 32 * opt.MiB
+	}
+	if conf.LDBOptions.BlockCacheCapacity == 0 {
+		conf.LDBOptions.BlockCacheCapacity = 64 * opt.MiB
 	}
 	if conf.FileSystem == nil {
 		conf.FileSystem = afero.NewOsFs()
@@ -93,9 +114,13 @@ func (conf Config) Open(dir string, key []byte, table *block.BlockRuntimeIDTable
 		return nil, fmt.Errorf("open db: leveldb: %w", err)
 	}
 
-	db.LevelDB = &database{
-		ldb: ldb,
-		key: key,
+	database := &database{
+		ldb:             ldb,
+		key:             key,
+		batchChunkLimit: conf.BatchChunkLimit,
+		batchBytesLimit: conf.BatchBytesLimit,
 	}
+	db.LevelDB = database
+	db.database = database
 	return db, nil
 }
