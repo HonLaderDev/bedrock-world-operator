@@ -227,13 +227,20 @@ func (b *BlockRuntimeIDTable) registerAutoBlockState(block define.BlockState) (u
 }
 
 // RegisterCustomBlock registers a new custom block to the table.
-// The function returns error if the block was already registered.
+// Registering a block state whose name and properties hash to an existing entry is a no-op: the state is
+// already present, so there is nothing new to register and callers that populate the table from several
+// sources (server-provided blocks and version-delta lists) do not need to de-duplicate beforehand.
 // Note that you MUST call FinaliseRegister atfer register all custom blocks.
 func (b *BlockRuntimeIDTable) RegisterCustomBlock(block define.BlockState) error {
 	hash := ComputeBlockHash(block.Name, block.Properties)
 
-	_, found := b.blockHashToEntryIndex.Get(int64(hash))
-	if found {
+	if index, found := b.blockHashToEntryIndex.Get(int64(hash)); found {
+		// A state with the same name+properties hash is already registered. Keep the existing entry:
+		// its wire identity is the hash, so registering again would add nothing.
+		existing := b.blockEntries[index].Block
+		if existing.Name == block.Name {
+			return nil
+		}
 		return fmt.Errorf("RegisterCustomBlock: Cannot register the same block twice; block = %#v", block)
 	}
 
